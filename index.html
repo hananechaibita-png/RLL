@@ -1,0 +1,121 @@
+<!doctype html>
+<html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>RL Maze Lab</title>
+<style>
+@import url('https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=Space+Grotesk:wght@400;500;600;700&display=swap');
+:root{color-scheme:dark;--bg:#090e19;--line:#2a3850;--t:#eef4f5;--muted:#9aaaba;--c:#72e6c3;--v:#a995ff;--mono:'DM Mono',monospace}
+*{box-sizing:border-box}body{margin:0;background:radial-gradient(ellipse at 50% -20%,#1a2c43 0,transparent 45%),var(--bg);background-attachment:fixed;color:var(--t);font:15px/1.7 'Space Grotesk',sans-serif;min-height:100vh}
+header{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;padding:16px max(20px,calc(50% - 430px));border-bottom:1px solid #202d40}
+.logo{display:flex;gap:11px;align-items:center;font-weight:700}.logo i{width:42px;height:42px;display:grid;place-items:center;border-radius:12px;border:1px solid #5b7d84;background:linear-gradient(145deg,#193d48,#14213b);color:var(--c);font:500 17px var(--mono)}
+.logo small{display:block;color:#788a9c;font:9px var(--mono);letter-spacing:1px}#who{color:var(--c);font:12px var(--mono)}
+main{max-width:900px;margin:auto;padding:20px}h1{font-size:clamp(36px,7vw,56px);line-height:1.05;letter-spacing:-2px;margin:14px 0}h1 em{font-style:normal;color:var(--c)}h2,h3{letter-spacing:-.5px}
+.kicker{font:10px var(--mono);letter-spacing:1.6px;color:var(--c)}
+.card{background:linear-gradient(145deg,#131f31,#101a2a);border:1px solid #29394e;border-radius:12px;padding:23px;margin:15px 0}
+button,.file{display:inline-block;background:var(--c);color:#09201d;border:1px solid transparent;border-radius:7px;padding:12px 17px;font:600 13px 'Space Grotesk',sans-serif;cursor:pointer;margin:4px 6px 4px 0;transition:.2s}
+button:hover{filter:brightness(1.1);transform:translateY(-2px)}button:disabled{opacity:.4;transform:none}
+nav button{background:transparent;color:#94a5b6}nav button.on{color:var(--c);background:#172a36}
+input,textarea{width:100%;background:#0b1220;color:var(--t);border:1px solid var(--line);border-radius:7px;padding:11px;font:inherit;accent-color:var(--c)}textarea{font:13px/1.6 var(--mono)}
+pre{white-space:pre-wrap;font:12px/1.6 var(--mono);color:var(--c)}code{font-family:var(--mono);color:var(--v)}label{display:block;padding:3px 0}input:checked+span,label:has(:checked){color:var(--c);font-weight:700}.q{border-top:1px solid var(--line);margin-top:12px;padding-top:8px}
+canvas{width:100%;max-width:560px;display:block;margin:auto;background:#0b1220;border:1px solid #38515c;border-radius:15px;touch-action:none}
+.pad{text-align:center}.pad button{width:64px}[hidden]{display:none}
+</style></head><body>
+<header><div class="logo"><i>RL</i><span>RL MAZE LAB<small>THE REINFORCEMENT LEARNING ARCADE</small></span></div><div id="who"></div></header>
+<main>
+<span class="kicker">APPRENDRE · EXPÉRIMENTER · JOUER</span><h1>Maîtrise <em>l’agent.</em></h1>
+<section id="login" class="card"><h2>Créer ton compte</h2><input id="name" placeholder="Ton nom complet" maxlength="40"><button onclick="login()">Commencer</button>
+<p><label class="file">Importer un fichier de résultats<input type="file" accept=".html,.json" hidden onchange="imp(this)"></label></p></section>
+<div id="app" hidden>
+<nav><button data-t="qcm">QCM</button><button data-t="fl">TP</button><button data-t="game">Jeu</button><button data-t="res">Résultats</button></nav>
+<section id="qcm"><div id="qs"></div><button onclick="grade()">Valider le QCM</button><p id="qr"></p></section>
+
+<section id="fl"><div id="fls"></div></section>
+<section id="game"><div class="card"><div id="lv"></div><p id="hud">Choisis un niveau.</p><canvas id="cv" width="560" height="560"></canvas>
+<div class="pad"><button onclick="move(0)">↑</button><br><button onclick="move(3)">←</button><button onclick="move(2)">↓</button><button onclick="move(1)">→</button></div></div></section>
+<section id="res"><div class="card"><div id="sum"></div><button onclick="exp()">Exporter mon fichier de résultats</button></div></section>
+</div></main>
+<script>
+const $=i=>document.getElementById(i);let S;
+const fresh=n=>({nom:n,qcm:null,tp:[0,0,0,0],jeu:[0,0,0]});
+function save(){try{localStorage.setItem('rl:'+S.nom,JSON.stringify(S))}catch(e){}show()}
+function login(){const n=$('name').value.trim();if(!n)return;try{S=JSON.parse(localStorage.getItem('rl:'+n))}catch(e){}S=S||fresh(n);open_()}
+function open_(){$('login').hidden=true;$('app').hidden=false;tab('qcm');save()}
+function tab(t){['qcm','fl','game','res'].forEach(i=>$(i).hidden=i!==t);document.querySelectorAll('nav button').forEach(b=>b.className=b.dataset.t===t?'on':'')}
+document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>{tab(b.dataset.t);if(b.dataset.t==='game'&&!G)start(0)});
+function show(){questions();$('who').textContent='Joueur : '+S.nom;const j=S.jeu.reduce((a,b)=>a+b);
+$('sum').innerHTML=`<h2>Tes scores</h2><p>QCM : ${S.qcm??'non fait'}${S.qcm!=null?' / 6':''}<br>TP : ${noteTP()} / 6<br>Jeu : ${j} points (niveaux ${S.jeu.map(x=>x||'–').join(', ')})</p>`;
+document.querySelectorAll('#lv button').forEach((b,i)=>b.disabled=i>0&&!S.jeu[i-1])}
+/* QCM : la première réponse est la bonne, l'ordre est mélangé */
+const Q=[["Dans le RL, qui prend les décisions ?","L'agent","L'environnement","La récompense"],
+["Que représente γ (gamma) ?","Le poids des récompenses futures","Le taux d'apprentissage","La probabilité d'explorer"],
+["ε-greedy sert à…","Équilibrer exploration et exploitation","Calculer la récompense","Construire l'environnement"],
+["Q-learning est un algorithme…","Off-policy sans modèle","On-policy avec modèle","Supervisé"],
+["SARSA met à jour Q avec…","L'action réellement choisie ensuite","Toujours l'action maximale","Une action au hasard fixe"],
+["Une politique π associe…","Un état à une action","Une récompense à un score","Une action à un épisode"]];
+$('qs').innerHTML=Q.map((q,i)=>`<div class="card"><p>${i+1}. ${q[0]}</p>${[1,2,3].sort(()=>Math.random()-.5).map(k=>`<label><input type="radio" style="width:auto" name="q${i}" value="${k}"> ${q[k]}</label>`).join('')}</div>`).join('');
+function grade(){const a=Q.map((q,i)=>document.querySelector(`[name=q${i}]:checked`));if(a.includes(null)){$('qr').textContent='Réponds à toutes les questions.';return}
+S.qcm=a.filter(x=>x.value==1).length;$('qr').textContent=`Score : ${S.qcm} / 6`;save()}
+let py;
+function loadPy(){return py=py||new Promise((ok,no)=>{const s=document.createElement('script');s.src='https://cdn.jsdelivr.net/pyodide/v0.26.4/full/pyodide.js';s.onload=()=>loadPyodide().then(ok,no);s.onerror=no;document.head.append(s)}).catch(e=>{py=null;throw e})}
+async function libs(p,code){await p.loadPackagesFromImports(code);
+if(/^\s*(import|from)\s+gymnasium/m.test(code)){await p.loadPackage(['micropip','numpy']);await p.runPythonAsync("import micropip\nawait micropip.install('gymnasium')\nimport sys, types\n_m = types.ModuleType('_multiprocessing')\n_m.SemLock = type('SemLock', (), {'SEM_VALUE_MAX': 1})\n_m.sem_unlink = lambda *a: None\nsys.modules.setdefault('_multiprocessing', _m)")}}
+const erreur=e=>{const l=String(e.message||e).trim().split('\n');return l.reverse().find(x=>/^\w*(Error|Exception)\b/.test(x))||l[0]};
+function dl(n,x){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([x],{type:n.endsWith('.html')?'text/html':'application/json'}));a.download=n;a.click()}
+const esc=v=>String(v).replace(/[&<>]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]));
+function exp(){const E=S.exec||[],h=`<!doctype html><meta charset="utf-8"><title>Résultats</title><style>body{font:16px sans-serif;max-width:760px;margin:auto;padding:16px}pre{background:#f2f4f8;padding:10px;white-space:pre-wrap}td{border:1px solid #999;padding:6px 14px}</style>
+<h1>${esc(S.nom)}</h1><p>Exporté le ${new Date().toLocaleString('fr-FR')}</p><h2>Scores</h2><table>
+<tr><td>QCM</td><td>${S.qcm==null?'non fait':S.qcm+' / 6'}</td></tr><tr><td>TP (questions)</td><td>${noteTP()} / 6</td></tr>
+${S.jeu.map((v,i)=>`<tr><td>Jeu, niveau ${i+1}</td><td>${v?v+' points':'non réussi'}</td></tr>`).join('')}<tr><td>Jeu, total</td><td>${S.jeu.reduce((a,b)=>a+b,0)} points</td></tr></table>
+<h2>TP : ${(S.fl||[]).filter(c=>c&&c.ok).length} / ${F.length} cellules réussies</h2>${F.map((c,i)=>{const r=(S.fl||[])[i];const a=(S.qtp||[])[i];return `<h3>Cellule ${i+1}</h3><p><b>${QT[i][0]}</b><br>Réponse : ${a?esc(QT[i][a])+(a==1?' (correct)':' (incorrect)'):'sans réponse'}</p>`+(r?`<pre>${esc(r.code)}</pre><pre>${esc(r.sortie)}</pre>${img(r.img)}`:'<p>Non exécutée.</p>')}).join('')}
+<script type="application/json" id="data">${JSON.stringify(S).replace(/</g,'\\u003c')}<\/script>`;
+dl('resultats_'+S.nom.replace(/[^\p{L}\p{N}]+/gu,'_')+'.html',h)}
+function imp(f){const r=new FileReader();r.onload=()=>{try{const m=r.result.match(/id="data">([\s\S]*?)<\/script>/),d=JSON.parse(m?m[1]:r.result);if(typeof d.nom!=='string'||!Array.isArray(d.tp)||!Array.isArray(d.jeu))throw 0;
+S={nom:d.nom.replace(/[<>&]/g,''),qcm:d.qcm==null?null:Number(d.qcm),tp:d.tp.map(Number),jeu:d.jeu.map(Number),exec:Array.isArray(d.exec)?d.exec:[],fl:Array.isArray(d.fl)?d.fl:[],qtp:Array.isArray(d.qtp)?d.qtp.map(v=>[1,2,3].includes(v)?v:0):[]};open_();tab('res')}catch(e){alert('Fichier non valide.')}};r.readAsText(f.files[0])}
+/* TP FrozenLake (notebook) */
+const F=[["<h3>TP : Introduction au Reinforcement Learning (Q-Learning)<\/h3><br><h3>Objectifs du TP<\/h3>\nDans ce TP, vous allez d\u00e9couvrir les concepts fondamentaux de l'<b>Apprentissage par Renforcement (Reinforcement Learning - RL)<\/b> en entra\u00eenant un agent \u00e0 r\u00e9soudre le jeu <b>FrozenLake<\/b> \u00e0 l'aide de l'algorithme <b>Q-Learning<\/b>.<br><b>Concepts cl\u00e9s :<\/b>\n\u2022 <b>Agent<\/b> : Le programme qui apprend et prend des d\u00e9cisions.<br>\n\u2022 <b>Environnement<\/b> : Le monde dans lequel l'agent \u00e9volue (ici une grille 4\u00d74 gel\u00e9e).<br>\n\u2022 <b>\u00c9tat (s)<\/b> : La position actuelle de l'agent (de 0 \u00e0 15).<br>\n\u2022 <b>Action (a)<\/b> : Le d\u00e9placement choisi (0: Gauche, 1: Bas, 2: Droite, 3: Haut).<br>\n\u2022 <b>R\u00e9compense (r)<\/b> : <code>+1<\/code> si l'agent atteint le cadeau (G), <code>0<\/code> sinon.<br>\n\u2022 <b>Q-Table<\/b> : Un tableau qui stocke la qualit\u00e9 estim\u00e9e Q(s, a) de chaque action dans chaque \u00e9tat.<br><br><h3>\u00c9tape 1 : Installation et importation des biblioth\u00e8ques<\/h3>\nNous utilisons <code>gymnasium<\/code> (la biblioth\u00e8que standard de RL), <code>numpy<\/code> pour la Q-Table et <code>matplotlib<\/code> pour afficher la courbe d'apprentissage.<br>", "\nimport gymnasium as gym\nimport numpy as np\nimport matplotlib.pyplot as plt\nimport random"], ["<h3>\u00c9tape 2 : D\u00e9couverte de l'environnement <code>FrozenLake-v1<\/code><\/h3>\nLa grille est compos\u00e9e de :\n\u2022 <b>S<\/b> : D\u00e9part (Start)<br>\n\u2022 <b>F<\/b> : Glace s\u00fbre (Frozen)<br>\n\u2022 <b>H<\/b> : Trou (Hole) \u2192 fin de partie (perdu)<br>\n\u2022 <b>G<\/b> : Objectif (Goal) \u2192 fin de partie (gagn\u00e9, r\u00e9compense = +1)<br><br><i>Note : Nous mettons <code>is_slippery=False<\/code> pour rendre l'environnement d\u00e9terministe et plus simple \u00e0 comprendre pour d\u00e9buter.<\/i><br>", "# Cr\u00e9ation de l'environnement\nenv = gym.make(\"FrozenLake-v1\", is_slippery=False, render_mode=\"ansi\")\n\nn_states = env.observation_space.n\nn_actions = env.action_space.n\n\nprint(f\"Nombre d'\u00e9tats  : {n_states}\")\nprint(f\"Nombre d'actions : {n_actions} (0: Gauche, 1: Bas, 2: Droite, 3: Haut)\")\n\n# Affichage de la grille initiale\nstate, info = env.reset()\nprint(\"\\nGrille FrozenLake :\")\nprint(env.render())"], ["<h3>\u00c9tape 3 : Initialisation de la Q-Table et des hyperparam\u00e8tres<\/h3>\nLa mise \u00e0 jour du <b>Q-Learning<\/b> suit l'\u00e9quation de Bellman :\n&lt;i&gt;Q(s,a) \u2190 Q(s,a) + \u03b1 [ r + \u03b3 max Q(s',a') \u2212 Q(s,a) ]&lt;/i&gt;<br>\u2022 <b>\u03b1 (<code>learning_rate<\/code>)<\/b> : Vitesse \u00e0 laquelle l'agent int\u00e8gre les nouvelles informations.<br>\n\u2022 <b>\u03b3 (<code>discount_factor<\/code>)<\/b> : Importance accord\u00e9e aux r\u00e9compenses futures.<br>\n\u2022 <b>\u03b5 (<code>epsilon<\/code>)<\/b> : Probabilit\u00e9 d'explorer (choisir une action au hasard) plut\u00f4t que d'exploiter la Q-Table.<br><br>", "# Initialisation de la Q-Table avec des z\u00e9ros (16 \u00e9tats x 4 actions)\nq_table = np.zeros((n_states, n_actions))\n\n# Hyperparam\u00e8tres\nepisodes = 1000          # Nombre de parties d'entra\u00eenement\nlearning_rate = 0.8      # Alpha\ndiscount_factor = 0.95   # Gamma\nepsilon = 1.0            # Exploration initiale (100% al\u00e9atoire)\nepsilon_decay = 0.995    # Diminution progressive d'epsilon\nmin_epsilon = 0.01       # Exploration minimale\n\nprint(\"Q-Table initialis\u00e9e (dimensions) :\", q_table.shape)"], ["<h3>\u00c9tape 4 : Entra\u00eenement de l'agent (Algorithme Q-Learning)<\/h3>\n\u00c0 chaque \u00e9pisode, l'agent part de la case <b>S<\/b> et explore jusqu'\u00e0 tomber dans un trou (<b>H<\/b>), atteindre l'objectif (<b>G<\/b>) ou d\u00e9passer le nombre maximal de pas.<br>", "rewards_per_episode = []\n\nfor episode in range(episodes):\n    state, info = env.reset()\n    done = False\n    total_reward = 0\n\n    while not done:\n        # Strat\u00e9gie Epsilon-Greedy (Exploration vs Exploitation)\n        if random.uniform(0, 1) < epsilon:\n            action = env.action_space.sample()  # Exploration\n        else:\n            action = np.argmax(q_table[state])  # Exploitation\n\n        # Ex\u00e9cution de l'action dans l'environnement\n        next_state, reward, terminated, truncated, info = env.step(action)\n        done = terminated or truncated\n\n        # Mise \u00e0 jour de la Q-Table (formule de Q-Learning)\n        best_next_action = np.max(q_table[next_state])\n        q_table[state, action] = q_table[state, action] + learning_rate * (\n            reward + discount_factor * best_next_action - q_table[state, action]\n        )\n\n        state = next_state\n        total_reward += reward\n\n    # R\u00e9duction d'epsilon apr\u00e8s chaque \u00e9pisode\n    epsilon = max(min_epsilon, epsilon * epsilon_decay)\n    rewards_per_episode.append(total_reward)\n\nprint(\"Entra\u00eenement termin\u00e9 !\")\nprint(f\"Taux de r\u00e9ussite sur les 100 derniers \u00e9pisodes : {np.mean(rewards_per_episode[-100:]) * 100:.1f}%\")"], ["<h3>\u00c9tape 5 : Visualisation des r\u00e9sultats et de la Q-Table<\/h3><br>", "# Courbe d'apprentissage (moyenne glissante sur 50 \u00e9pisodes)\nwindow = 50\nmoving_avg = np.convolve(rewards_per_episode, np.ones(window)/window, mode='valid')\n\nplt.figure(figsize=(10, 4))\nplt.plot(moving_avg, color='#2563eb', linewidth=2)\nplt.title(\"\u00c9volution du taux de r\u00e9ussite pendant l'entra\u00eenement (Q-Learning)\")\nplt.xlabel(\"\u00c9pisodes\")\nplt.ylabel(\"Taux de r\u00e9ussite moyen\")\nplt.grid(True, linestyle='--', alpha=0.6)\nplt.show()\n\n# Affichage de la Q-Table arrondie\nprint(\"Q-Table apprise (lignes = \u00e9tats 0..15, colonnes = Gauche, Bas, Droite, Haut) :\")\nprint(np.round(q_table, 2))"], ["<h3>\u00c9tape 6 : Test de l'agent entra\u00een\u00e9<\/h3>\nObservons maintenant notre agent jouer une partie compl\u00e8te en suivant uniquement la meilleure politique apprise (<code>np.argmax<\/code>).<br>", "action_names = {0: \"Gauche\", 1: \"Bas\", 2: \"Droite\", 3: \"Haut\"}\n\nstate, info = env.reset()\ndone = False\nstep = 0\n\nprint(\"=== D\u00e9monstration de l'agent entra\u00een\u00e9 ===\")\nprint(env.render())\n\nwhile not done:\n    action = np.argmax(q_table[state])\n    state, reward, terminated, truncated, info = env.step(action)\n    done = terminated or truncated\n    step += 1\n    print(f\"\u00c9tape {step} -> Action : {action_names[action]} | R\u00e9compense : {reward}\")\n    print(env.render())\n\nif reward == 1.0:\n    print(\"Bravo ! L'agent a atteint l'objectif !\")\nelse:\n    print(\"L'agent est tomb\u00e9 dans un trou.\")\n\nenv.close()"]],FINTRO="<h3>Pour aller plus loin (Exercices)<\/h3>\n\u2022 <b>Rendre le lac glissant<\/b> : Changez <code>is_slippery=False<\/code> en <code>is_slippery=True<\/code>. Que remarquez-vous ? Augmentez le nombre d'\u00e9pisodes (ex: <code>10000<\/code>) et ajustez <code>learning_rate<\/code> (ex: <code>0.1<\/code>) pour aider l'agent \u00e0 converger.<br>\n\u2022 <b>Tester d'autres hyperparam\u00e8tres<\/b> : Essayez <code>discount_factor = 0.5<\/code> ou <code>epsilon = 0.0<\/code> (aucune exploration). Que se passe-t-il ?<br>\n\u2022 <b>Changer d'environnement<\/b> : Essayez d'adapter ce code pour l'environnement <code>Taxi-v3<\/code> (500 \u00e9tats, 6 actions).<br><br>";
+$('fls').innerHTML=F.map((c,i)=>`<div class="card">${c[0]}<textarea id="f${i}" spellcheck="false" rows="${Math.min(c[1].split('\n').length+1,24)}"></textarea><button onclick="cell(${i},this)">Exécuter la cellule ${i+1}</button><pre id="fo${i}"></pre><div id="fi${i}"></div><div class="q" id="qt${i}"></div></div>`).join('')+`<div class="card">${FINTRO}</div>`;
+F.forEach((c,i)=>$('f'+i).value=c[1]);
+/* Questions du TP : la première réponse est la bonne */
+const QT=[["À quoi sert la bibliothèque gymnasium ?","Fournir des environnements de RL","Tracer les courbes","Stocker la Q-table"],
+["Combien d'états et d'actions possède FrozenLake 4×4 ?","16 états et 4 actions","4 états et 16 actions","16 états et 16 actions"],
+["Quel est le rôle de epsilon ?","Régler la probabilité d'explorer","Régler le poids des récompenses futures","Régler la taille de la grille"],
+["Que représente max Q(s') dans la mise à jour ?","La meilleure valeur estimée de l'état suivant","La récompense immédiate","Le nombre de pas restants"],
+["Que montre la moyenne glissante ?","L'évolution du taux de réussite","La position de l'agent","La valeur d'epsilon"],
+["Pendant le test, comment l'agent choisit-il l'action ?","Il prend la meilleure valeur de la Q-table","Il choisit toujours au hasard","Il continue à mettre à jour la Q-table"]];
+const noteTP=()=>(S.qtp||[]).filter(v=>v==1).length;
+const ordre=QT.map(()=>[1,2,3].sort(()=>Math.random()-.5));
+function questions(){QT.forEach((q,i)=>{const a=(S.qtp||[])[i];$('qt'+i).innerHTML=`<p><b>Question ${i+1}.</b> ${q[0]}</p>`+ordre[i].map(k=>`<label><input type="radio" style="width:auto" name="t${i}" ${a==k?'checked':''} ${a?'disabled':''} onchange="repondre(${i},${k})"> ${q[k]}</label>`).join('')+(a?`<b>${a==1?'✅ Bonne réponse':'❌ Mauvaise réponse'}</b>`:'')})}
+function repondre(i,k){S.qtp=S.qtp||[];S.qtp[i]=k;save()}
+let env,done=0,owner;
+const img=u=>/^data:image\/png;base64,[A-Za-z0-9+\/=]+$/.test(u)?`<img src="${u}" style="max-width:100%">`:'';
+async function cell(i,b){const o=$('fo'+i);if(owner!==S.nom){env=null;done=0;owner=S.nom}
+if(i>done){o.textContent=`Exécute d'abord la cellule ${done+1}.`;return}
+b.disabled=true;o.textContent='Exécution… (le premier chargement peut prendre une minute)';$('fi'+i).innerHTML='';let out='',pic='',ok=false;
+try{const p=await loadPy();p.setStdout({batched:x=>out+=x+'\n'});
+if(!env){await p.loadPackage(['micropip','numpy','matplotlib']);await p.runPythonAsync("import os, micropip\nos.environ['MPLBACKEND']='Agg'\nawait micropip.install('gymnasium')\nimport sys, types\n_m = types.ModuleType('_multiprocessing')\n_m.SemLock = type('SemLock', (), {'SEM_VALUE_MAX': 1})\n_m.sem_unlink = lambda *a: None\nsys.modules.setdefault('_multiprocessing', _m)");env=p.toPy({})}
+const code=$('f'+i).value.replace(/^\s*[!%].*$/gm,'');await libs(p,code);await p.runPythonAsync(code,{globals:env});ok=true;done=Math.max(done,i+1);
+pic=p.runPython("import io,base64,matplotlib.pyplot as _p\n_r=''\nif _p.get_fignums():\n    _b=io.BytesIO(); _p.savefig(_b,format='png',dpi=80); _r='data:image/png;base64,'+base64.b64encode(_b.getvalue()).decode(); _p.close('all')\n_r")}
+catch(e){out+='❌ '+erreur(e)}
+out=out.replace(/\x1b\[[\d;]*4\dm(.)\x1b\[0m/g,'[$1]').replace(/\x1b\[[\d;]*m/g,'');
+o.textContent=out||'✅ Cellule exécutée';$('fi'+i).innerHTML=img(pic);
+S.fl=S.fl||[];S.fl[i]={code:$('f'+i).value,sortie:o.textContent,img:pic,ok};save();b.disabled=false}
+/* Jeu : 3 niveaux */
+const L=[{n:11,t:60,f:0},{n:17,t:90,f:0},{n:23,t:120,f:4}],D=[[0,-1],[1,0],[0,1],[-1,0]],x=$('cv').getContext('2d');let G,timer;
+$('lv').innerHTML=['Niveau 1','Niveau 2','Niveau 3 (brouillard)'].map((n,i)=>`<button onclick="start(${i})">${n}</button>`).join('');
+function start(i){const{n,t}=L[i],w=Array.from({length:n*n},()=>[1,1,1,1]),seen=new Set([0]),st=[0];
+while(st.length){const c=st.at(-1),cx=c%n,cy=c/n|0,v=D.map((d,k)=>[cx+d[0],cy+d[1],k]).filter(([a,b])=>a>=0&&b>=0&&a<n&&b<n&&!seen.has(b*n+a));
+if(!v.length){st.pop();continue}const[a,b,k]=v[Math.random()*v.length|0],m=b*n+a;w[c][k]=0;w[m][(k+2)%4]=0;seen.add(m);st.push(m)}
+clearInterval(timer);G={i,n,w,p:0,left:t,life:5,path:[0]};timer=setInterval(()=>{if(--G.left<=0)end('Temps écoulé.');hud()},1000);hud();draw()}
+function hud(){if(G&&!G.done)$('hud').textContent=`Temps ${G.left}s, vies ${'♥'.repeat(G.life)}`}
+function end(m){clearInterval(timer);G.done=1;$('hud').textContent=m;x.fillStyle='#090d1be6';x.fillRect(0,200,560,160);x.fillStyle='#fff';x.textAlign='center';x.textBaseline='middle';x.font='bold 30px sans-serif';x.fillText(m,280,255);x.font='22px sans-serif';x.fillText('Touche ici pour rejouer',280,310)}
+$('cv').onclick=()=>{if(G&&G.done)start(G.i)};
+function move(k){if(!G||G.done)return;if(G.w[G.p][k]){if(--G.life<=0)end('Plus de vies.');hud();return}
+G.p+=D[k][0]+D[k][1]*G.n;G.path.push(G.p);draw();
+if(G.p===G.n*G.n-1){const s=(G.i+1)*100+G.left*2+G.life*10;S.jeu[G.i]=Math.max(S.jeu[G.i],s);end(`Niveau réussi : ${s} points.`);save()}}
+function draw(){const{n,w,p,i}=G,s=540/n,f=L[i].f,X=c=>10+(c%n+.5)*s,Y=c=>10+((c/n|0)+.5)*s;x.clearRect(0,0,560,560);x.lineCap='round';
+const vis=c=>!f||Math.hypot(c%n-p%n,(c/n|0)-(p/n|0))<=f;
+x.strokeStyle='#72e6c3';x.lineWidth=3;x.beginPath();w.forEach((a,c)=>{if(!vis(c))return;const l=X(c)-s/2,t=Y(c)-s/2,q=[[l,t,l+s,t],[l+s,t,l+s,t+s],[l,t+s,l+s,t+s],[l,t,l,t+s]];a.forEach((h,k)=>{if(h){x.moveTo(q[k][0],q[k][1]);x.lineTo(q[k][2],q[k][3])}})});x.stroke();
+x.strokeStyle='#a995ff';x.beginPath();G.path.forEach((c,j)=>x[j?'lineTo':'moveTo'](X(c),Y(c)));x.stroke();
+x.font=s*.7+'px sans-serif';x.textAlign='center';x.textBaseline='middle';x.fillText('🏁',X(n*n-1),Y(n*n-1));
+x.fillStyle='#ffc875';x.beginPath();x.arc(X(p),Y(p),s*.28,0,7);x.fill()}
+addEventListener('keydown',e=>{const k={ArrowUp:0,ArrowRight:1,ArrowDown:2,ArrowLeft:3}[e.key];if(k!=null&&!$('game').hidden&&!$('app').hidden){e.preventDefault();move(k)}});
+</script></body></html>
